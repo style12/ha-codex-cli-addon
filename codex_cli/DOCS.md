@@ -15,6 +15,10 @@ The add-on maps the Home Assistant configuration folder at `/homeassistant` and 
 
 ## Updates and backup
 
-The Codex version is pinned in `Dockerfile`. To update it, change the version and the add-on version, then rebuild. Back up the add-on's data before rebuilding or reinstalling. Keep the persistent `/data` volume if you want the SSH identity, login state, and workspace to survive an update.
+The Codex version is pinned by `CODEX_VERSION` in `Dockerfile`. To update it, change the version and the add-on version, then rebuild. Back up the add-on's data before rebuilding or reinstalling. Keep the persistent `/data` volume if you want the SSH identity, login state, and workspace to survive an update.
+
+The image build downloads the main Codex package and its matching Linux platform package as required steps. It installs the platform package under the dependency alias used by the CLI launcher, then checks the versions and the CLI/app-server entry points. A failed platform download or unusable CLI fails the build instead of producing an SSH-only image. Downloads still require registry access; this does not fix network or registry errors.
+
+CI recreates a test container from the built image with the same test data mounts to check that Codex and persistent data survive container replacement. Manual changes to a running container's system installation are not part of the image and can be lost when the container is replaced.
 
 If you need a shell inside the add-on, use the SSH connection on its own port. SSH into a different Home Assistant add-on will give you a different filesystem and will not find this Codex installation.

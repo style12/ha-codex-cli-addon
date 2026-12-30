@@ -19,6 +19,8 @@ jobs:
             arch: aarch64
     steps:
       - uses: actions/checkout@v4
+      - name: Check installer shell syntax
+        run: sh -n codex_cli/install-codex.sh
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
       - uses: docker/build-push-action@v6
@@ -65,10 +67,18 @@ jobs:
           test -s known_hosts
           ssh -i test_key -o IdentitiesOnly=yes -o PasswordAuthentication=no \
             -o UserKnownHostsFile="$PWD/known_hosts" -p 22223 codex@127.0.0.1 \
-            'codex --version && test "$(id -u)" = 0 && printf persisted > ~/.codex/smoke-marker && printf config > /homeassistant/smoke-marker && printf addon > /addons/smoke-marker'
+            'codex --version && codex app-server --help >/dev/null && test "$(id -u)" = 0 && printf persisted > ~/.codex/smoke-marker && printf config > /homeassistant/smoke-marker && printf addon > /addons/smoke-marker'
           test "$(cat test-homeassistant/smoke-marker)" = config
           test "$(cat test-addons/smoke-marker)" = addon
-          docker restart codex-test
+          # Recreate from the image so container-local fixes cannot mask missing packages.
+          docker rm -f codex-test
+          docker run -d --name codex-test \
+            -p 127.0.0.1:22223:22 \
+            -v "$PWD/test-config:/config:ro" \
+            -v "$PWD/test-data:/data" \
+            -v "$PWD/test-homeassistant:/homeassistant" \
+            -v "$PWD/test-addons:/addons" \
+            codex-cli-addon:test
           for attempt in $(seq 1 30); do
             if ssh-keyscan -T 2 -p 22223 127.0.0.1 2>/dev/null > known_hosts_after && test -s known_hosts_after; then
               break
@@ -79,4 +89,4 @@ jobs:
           cmp known_hosts known_hosts_after
           ssh -i test_key -o IdentitiesOnly=yes -o PasswordAuthentication=no \
             -o UserKnownHostsFile="$PWD/known_hosts" -p 22223 codex@127.0.0.1 \
-            'test "$(cat ~/.codex/smoke-marker)" = persisted'
+            'codex --version && codex app-server --help >/dev/null && test "$(cat ~/.codex/smoke-marker)" = persisted && test "$(cat /homeassistant/smoke-marker)" = config && test "$(cat /addons/smoke-marker)" = addon'
